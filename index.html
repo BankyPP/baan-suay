@@ -5595,7 +5595,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* footer: when the website itself was last updated (stamped at each release) */
-const SITE_UPDATED='2026-12-09T22:10:00+07:00';
+const SITE_UPDATED='2026-12-10T00:33:00+07:00';
 /* the stamp (real time of the release, never ahead) is only a fallback: the live site always shows GitHub's last commit time of index.html */
 (function(){const el=document.getElementById('siteFoot');if(!el)return;
   const show=iso=>{const d=new Date(iso);if(isNaN(d))return;let t;try{t=d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'})+' เวลา '+d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})+' น.'}catch(e){t=iso}
@@ -6418,14 +6418,25 @@ if(gateBlocks())gateScreen(()=>Store.init());else Store.init();
   var TXT="เว็บมีเวอร์ชันใหม่";
   var ST_LM=Date.parse(document.lastModified)||0, URL0=location.pathname;
   var H=function(s){var x=0x811c9dc5;for(var i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,0x01000193)>>>0;}return x;};
+  /* 10 Dec 2026: the box kept coming back after reloading, on every site. The old test "server Last-Modified newer than
+     document.lastModified" is not reliable on GitHub Pages (copies of one deploy can carry different Last-Modified times, and a
+     page can come from a cache) → judge by CONTENT only: an inline script (or script/stylesheet file) in the server copy that
+     this tab is not running = a new version. Nothing else (times, headers) decides any more. */
+  function stScr(d){var a=[],s=d.getElementsByTagName("script"),i,x;for(i=0;i<s.length;i++){x=s[i].getAttribute("src");
+    if(x){a.push("src:"+x);continue;}x=(s[i].text||"").replace(/\r\n?/g,"\n").trim();if(x)a.push(x);}
+    s=d.querySelectorAll('link[rel~="stylesheet"][href]');for(i=0;i<s.length;i++)a.push("css:"+s[i].getAttribute("href"));return a;}
+  var stMine=null;
+  function stPageDiff(t){try{if(!t||typeof DOMParser==="undefined")return false;
+    if(!stMine){stMine={};var m=stScr(document);for(var i=0;i<m.length;i++)stMine[m[i]]=1;}
+    var a=stScr(new DOMParser().parseFromString(t,"text/html"));if(!a.length)return false;
+    for(var j=0;j<a.length;j++)if(!stMine[a[j]])return true;return false;}catch(e){return false;}}
   var stLast=0,stBusy=null,stIsOld=false,base=null;
   function stCheck(force){
     if(IN_FRAME||!/^https?:$/.test(location.protocol))return Promise.resolve(false);
     if(stIsOld)return Promise.resolve(true);
     if(stBusy)return stBusy;if(!force&&Date.now()-stLast<60000)return Promise.resolve(false);stLast=Date.now();
     return stBusy=fetch(URL0+"?st="+Date.now(),{cache:"no-store"}).then(function(r){if(!r.ok)return false;
-        var lm=Date.parse(r.headers.get("last-modified")||"")||0;
-        return r.text().then(function(t){var h=H(t);stIsOld=!!(lm&&ST_LM&&lm-ST_LM>60000)||(base!==null&&h!==base);if(base===null)base=h;return stIsOld;});})
+        return r.text().then(function(t){var h=H(t);stIsOld=stPageDiff(t)||(base!==null&&h!==base);if(base===null)base=h;return stIsOld;});})
       .catch(function(){return false;})
       .then(function(o){if(o||typeof window.stExtraCheck!=="function")return o;   /* the site's own version stamps (e.g. a data file) */
         return Promise.resolve(window.stExtraCheck()).then(function(x){if(x)stIsOld=true;return !!x;},function(){return false;});})
