@@ -5595,7 +5595,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* footer: when the website itself was last updated (stamped at each release) */
-const SITE_UPDATED='2026-11-23T23:49:00+07:00';
+const SITE_UPDATED='2026-12-09T22:10:00+07:00';
 /* the stamp (real time of the release, never ahead) is only a fallback: the live site always shows GitHub's last commit time of index.html */
 (function(){const el=document.getElementById('siteFoot');if(!el)return;
   const show=iso=>{const d=new Date(iso);if(isNaN(d))return;let t;try{t=d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'})+' เวลา '+d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})+' น.'}catch(e){t=iso}
@@ -6433,7 +6433,11 @@ if(gateBlocks())gateScreen(()=>Store.init());else Store.init();
   function stSafe(){   /* nothing in progress: the site says so, and no text box has the focus */
     try{if(typeof window.stSafeSite==="function"&&!window.stSafeSite())return false;}catch(e){return false;}
     var a=document.activeElement;return !(a&&a!==document.body&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));}
-  function stReload(){try{if(typeof window.stSave==="function")window.stSave();}catch(e){}location.reload();}
+  /* 9 Dec 2026: a plain reload() can come back from the browser's HTTP cache (GitHub Pages: up to 10 min) = the same old page → box again
+     and again; reload through a one-off ?_r= address (never cached), then drop it from the address bar once the page is up */
+  function stReload(){try{if(typeof window.stSave==="function")window.stSave();}catch(e){}
+    try{var u=new URL(location.href);u.searchParams.set("_r",Date.now().toString(36));location.replace(u.href);}catch(e){location.reload();}}
+  try{var u0=new URL(location.href);if(u0.searchParams.has("_r")){u0.searchParams.delete("_r");history.replaceState(history.state,"",u0.href);}}catch(e){}
   function stBar(){if(document.getElementById("stbar"))return;var b=document.createElement("div");b.id="stbar";b.setAttribute("role","alert");
     b.innerHTML=TXT+' — <button type="button">แตะเพื่อโหลดใหม่</button>';
     b.querySelector("button").onclick=stReload;document.body.appendChild(b);}
