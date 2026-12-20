@@ -333,7 +333,7 @@ function paintEd(){const bar=ROOT.querySelector('.md-ed');const e=selEl();const 
   bar.innerHTML=h}
 function paintSide(){const side=ROOT.querySelector('.md-side');const f=flat();const cur=f[st.i];if(!cur){side.innerHTML='';return}
   const ch=D.ch[cur.ci];
-  side.innerHTML=`<h4>บท ${esc(ch.no)} · ${ch.sl.length} หน้า</h4>`+ch.sl.map((sid,k)=>D.s[sid]?`<div class="md-th ${sid===cur.sid?'cur':''}" draggable="true" data-th="${k}"><span class="n">${k+1}</span><div class="tb"><div class="md-stage">${slideHTML(D.s[sid],99,{thumb:1,lazy:1})}</div></div></div>`:'').join('')
+  side.innerHTML=`<h4>บท ${esc(ch.no)} · ${ch.sl.length} หน้า</h4>`+ch.sl.map((sid,k)=>D.s[sid]?`<div class="md-th ${sid===cur.sid?'cur':''}" draggable="false" data-th="${k}"><span class="n">${k+1}</span><div class="tb"><div class="md-stage">${slideHTML(D.s[sid],99,{thumb:1,lazy:1})}</div></div></div>`:'').join('')
     +`<div style="display:flex;flex-direction:column;gap:6px;padding:4px"><button class="md-b" data-a="newsl">+ หน้าใหม่ต่อจากนี้</button><button class="md-b" data-a="dupsl">ทำซ้ำหน้านี้</button><button class="md-b" data-a="upsl">เลื่อนหน้านี้ขึ้น</button><button class="md-b" data-a="dnsl">เลื่อนหน้านี้ลง</button><button class="md-b warn" data-a="delsl">ลบหน้านี้</button></div>`;
   const c=side.querySelector('.md-th.cur');if(c&&!side._kept)c.scrollIntoView({block:'nearest'});side._kept=false}
 function setOrder(fn){pushUndo();fn();st.orderDirty=true;queueSave()}
@@ -473,13 +473,23 @@ function bind(){
   stage.addEventListener('pointerleave',()=>{if(st.tool==='laser'){laserOn=false;laserDraw()}});
   stage.addEventListener('dblclick',ev=>{if(!ed())return;const el=ev.target.closest('.md-tx')||document.elementsFromPoint(ev.clientX,ev.clientY).map(x=>x.closest&&x.closest('.md-slide .md-tx')).find(Boolean);if(el)startText(+el.dataset.i)});
   stage.addEventListener('paste',ev=>{if(!st.textEdit)return;ev.preventDefault();const t=(ev.clipboardData||window.clipboardData).getData('text/plain');document.execCommand('insertText',false,t)});
-  /* drag & drop slide order in the sidebar */
-  const side=ROOT.querySelector('.md-side');let dragK=-1;
-  side.addEventListener('dragstart',ev=>{const th=ev.target.closest('[data-th]');if(!th)return;dragK=+th.dataset.th;ev.dataTransfer.effectAllowed='move';try{ev.dataTransfer.setData('text/plain',String(dragK))}catch(e){}});
-  side.addEventListener('dragover',ev=>{const th=ev.target.closest('[data-th]');if(dragK<0||!th)return;ev.preventDefault();side.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));th.classList.add('drop')});
-  side.addEventListener('drop',ev=>{const th=ev.target.closest('[data-th]');if(dragK<0||!th)return;ev.preventDefault();const to=+th.dataset.th;const f=flat();const cur=f[st.i];const ch=D.ch[cur.ci];const sid=ch.sl[dragK];
-    if(to!==dragK){setOrder(()=>{ch.sl.splice(dragK,1);ch.sl.splice(to,0,sid)})}dragK=-1;const ix=flat().findIndex(x=>x.sid===sid);side._kept=true;go(ix,0)});
-  side.addEventListener('dragend',()=>{dragK=-1;side.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))});
+  /* slide order in the sidebar: hold a thumbnail ~1 s until it lifts, then drag it */
+  window.HOLD1=window.HOLD1||(function(){let css=0;return function(e,el,fn,lift){if(!css){css=1;const s=document.createElement("style");s.textContent="[data-grip],.hold1-grip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}.hold1-wait{background-color:rgba(255,90,95,.22)!important;transition:background-color 1s linear}.hold1-lift{scale:1.03;box-shadow:0 14px 32px rgba(10,20,60,.35)!important;position:relative;z-index:50;transition:scale .15s,box-shadow .15s}";document.head.appendChild(s)}const x=e.clientX,y=e.clientY,id=e.pointerId,w=lift||el;let over=0;w.classList.add("hold1-wait");const cm=v=>v.preventDefault(),tm=v=>v.preventDefault();const off=()=>{removeEventListener("pointermove",mv,true);removeEventListener("pointerup",end,true);removeEventListener("pointercancel",end,true)};const end=v=>{if(v&&v.pointerId!==id||over)return;over=1;clearTimeout(t);off();removeEventListener("contextmenu",cm,true);w.classList.remove("hold1-wait")};const mv=v=>{if(v.pointerId===id&&Math.hypot(v.clientX-x,v.clientY-y)>10)end()};const t=setTimeout(()=>{over=1;off();w.classList.remove("hold1-wait");try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}const drop=v=>{if(v.pointerId!==id)return;w.classList.remove("hold1-lift");removeEventListener("pointerup",drop,true);removeEventListener("pointercancel",drop,true);removeEventListener("contextmenu",cm,true);removeEventListener("touchmove",tm,{capture:true})};addEventListener("pointerup",drop,true);addEventListener("pointercancel",drop,true);addEventListener("touchmove",tm,{capture:true,passive:false});try{el.setPointerCapture(id)}catch(_){}fn();w.classList.add("hold1-lift")},1000);addEventListener("pointermove",mv,true);addEventListener("pointerup",end,true);addEventListener("pointercancel",end,true);addEventListener("contextmenu",cm,true)}})();
+  const side=ROOT.querySelector('.md-side');let dragK=-1,dragEl=null,noClk=false;
+  const clrDrop=()=>side.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));
+  const thAt=(x,y)=>{const el=document.elementFromPoint(x,y);const th=el&&el.closest&&el.closest('[data-th]');return th&&side.contains(th)?th:null};
+  side.addEventListener('dragstart',ev=>{if(ev.target.closest&&ev.target.closest('[data-th]'))ev.preventDefault()});
+  side.addEventListener('pointerdown',ev=>{const th=ev.target.closest('[data-th]');if(!th||(ev.pointerType==='mouse'&&ev.button))return;
+    HOLD1(ev,th,()=>{dragK=+th.dataset.th;dragEl=th;noClk=true;th.style.opacity='.85'},th)});
+  side.addEventListener('touchmove',ev=>{if(dragK>=0)ev.preventDefault()},{passive:false});
+  window.addEventListener('pointermove',ev=>{if(dragK<0)return;ev.preventDefault();const r=side.getBoundingClientRect();if(ev.clientY<r.top+50)side.scrollTop-=10;else if(ev.clientY>r.bottom-50)side.scrollTop+=10;
+    const th=thAt(ev.clientX,ev.clientY);clrDrop();if(th&&th!==dragEl)th.classList.add('drop')},{passive:false});
+  const dropEnd=ev=>{if(dragK<0)return;const k=dragK;dragK=-1;if(dragEl)dragEl.style.opacity='';dragEl=null;clrDrop();setTimeout(()=>{noClk=false},60);
+    if(ev.type!=='pointerup')return;const th=thAt(ev.clientX,ev.clientY);if(!th)return;
+    const to=+th.dataset.th;const f=flat();const cur=f[st.i];const ch=D.ch[cur.ci];const sid=ch.sl[k];
+    if(to!==k){setOrder(()=>{ch.sl.splice(k,1);ch.sl.splice(to,0,sid)})}const ix=flat().findIndex(x=>x.sid===sid);side._kept=true;go(ix,0)};
+  window.addEventListener('pointerup',dropEnd);window.addEventListener('pointercancel',dropEnd);
+  side.addEventListener('click',ev=>{if(noClk){noClk=false;ev.stopPropagation();ev.preventDefault()}},true);
   ROOT.addEventListener('pointermove',()=>{if(!ROOT.classList.contains('fs'))return;ROOT.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>ROOT&&ROOT.classList.add('idle'),2600)});
   window.addEventListener('resize',fit);document.addEventListener('keydown',onKey,true);document.addEventListener('fullscreenchange',onFs);document.addEventListener('webkitfullscreenchange',onFs);
 }
